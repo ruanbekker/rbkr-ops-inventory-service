@@ -6,6 +6,7 @@ import (
 
 	"github.com/ruanbekker/rbkr-ops-inventory-service/internal/kafka"
 	"github.com/ruanbekker/rbkr-ops-inventory-service/internal/redis"
+    "github.com/ruanbekker/rbkr-ops-inventory-service/internal/metrics"
 )
 
 type InventoryService struct {
@@ -34,6 +35,8 @@ func (s *InventoryService) HandleOrderCreated(msg []byte) {
 		return
 	}
 
+	metrics.Orders.WithLabelValues("processed").Inc()
+
 	stock, err := s.redis.GetStock(event.ProductID)
 	if err != nil {
 		log.Println("redis error:", err)
@@ -48,12 +51,16 @@ func (s *InventoryService) HandleOrderCreated(msg []byte) {
 			"status":   "reserved",
 		})
 
+		metrics.Orders.WithLabelValues("reserved").Inc()
+
 		log.Println("order reserved:", event.OrderID)
 	} else {
 		s.producer.Publish("order_failed", map[string]interface{}{
 			"order_id": event.OrderID,
 			"reason":   "out_of_stock",
 		})
+
+		metrics.Orders.WithLabelValues("failed").Inc()
 
 		log.Println("order failed:", event.OrderID)
 	}
